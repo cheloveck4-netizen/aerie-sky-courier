@@ -40,7 +40,11 @@
   <canvas id="radar" width="216" height="128" aria-label="Route radar"></canvas>
   <div class="nav-caption"><span id="target">GATE 01</span><b id="distance">300 M</b></div>
 </section>
-<div class="objective"><div id="instruction">Fly through the illuminated gates</div><small id="trim">PWR 65%</small></div>
+<div class="objective">
+  <small id="approach" hidden></small>
+  <div id="instruction">Fly through the illuminated gates</div>
+  <small id="trim">PWR 65%</small>
+</div>
 <div class="touch" aria-label="Touch controls">
   <div id="stick" role="group" aria-label="Drag to steer"><span id="thumb"></span></div>
   <div class="touch-keys"><button type="button" data-key="Space">BRAKE</button><button type="button" data-key="KeyQ" aria-label="Reduce throttle">−</button><button type="button" data-key="KeyE" aria-label="Increase throttle">+</button></div>

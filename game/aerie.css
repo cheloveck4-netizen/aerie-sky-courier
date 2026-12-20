@@ -57,6 +57,9 @@ meter::-webkit-meter-optimum-value { background:var(--gold) }
 .objective { position:absolute; bottom:calc(var(--edge) + 40px); left:50%; transform:translateX(-50%); width:min(440px,51vw); text-align:center; text-shadow:0 2px 6px #000,0 1px 4px #000; }
 .objective div { font-size:clamp(12px,1.35vw,16px); font-weight:750 }
 .objective small { color:var(--gold); display:block; margin-top:5px }
+.objective #approach { display:inline-block; padding:4px 8px; margin:0 0 5px; background:var(--panel); border-left:2px solid currentColor; color:var(--ice); }
+.objective #approach[hidden] { display:none }
+.objective #approach[data-path="correct"] { color:var(--gold) }
 .shortcuts { position:absolute; bottom:var(--edge); left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:18px; white-space:nowrap; color:#e7f2ef; font-size:9px }
 kbd { font:inherit; border:1px solid var(--line); padding:2px 4px; background:#122430cb; border-radius:2px; }
 .touch { display:none; position:absolute; bottom:max(10px,env(safe-area-inset-bottom)); left:var(--edge); right:var(--edge); justify-content:space-between; align-items:flex-end; pointer-events:none; }

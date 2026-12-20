@@ -6,21 +6,43 @@
     dusk: new T.Color('#c88873'), storm: new T.Color('#59788d'), coast: new T.Color('#a1bcb3'),
     sun: new T.Color('#ffd49c'), lightning: new T.Color('#c9e8ff'),
   };
-  const shaderNoise = `
-    float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
-    float noise(vec2 p) {
-      vec2 i = floor(p), f = fract(p);
-      vec2 u = f*f*(3.0-2.0*f);
-      return mix(mix(hash(i),hash(i+vec2(1,0)),u.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),u.x),u.y);
+  function weatherTexture() {
+    const size=128, random=randomFrom(91331);
+    const octaves=[3,7,13,25,47].map((period,i)=>({
+      period, weight:.52*Math.pow(.48,i), values:Float32Array.from({length:period*period},random),
+    }));
+    const pixels=new Uint8Array(size*size*4);
+    for(let y=0;y<size;y++) {
+      for(let x=0;x<size;x++) {
+        let grain=0;
+        for(const {period,weight,values} of octaves) {
+          const u=x*period/size,v=y*period/size;
+          const i=Math.floor(u),j=Math.floor(v),a=u-i,b=v-j;
+          const right=(i+1)%period,bottom=(j+1)%period;
+          const sx=a*a*(3-2*a),sy=b*b*(3-2*b);
+          const north=mix(values[j*period+i],values[j*period+right],sx);
+          const south=mix(values[bottom*period+i],values[bottom*period+right],sx);
+          grain+=mix(north,south,sy)*weight;
+        }
+        const index=(y*size+x)*4,value=Math.round(clamp(grain*1.065,0,1)*255);
+        pixels[index]=value;
+        pixels[index+1]=value;
+        pixels[index+2]=value;
+        pixels[index+3]=255;
+      }
     }
-    float fbm(vec2 p) {
-      float v = 0.0, m = .53;
-      for(int i=0;i<5;i++){ v+=noise(p)*m; p=mat2(1.63,-1.17,1.17,1.63)*p; m*=.49; }
-      return v;
-    }`;
-  const skyMaterial = () => new T.ShaderMaterial({
+    const texture=new T.DataTexture(pixels,size,size,T.RGBAFormat);
+    texture.wrapS=T.RepeatWrapping;
+    texture.wrapT=T.RepeatWrapping;
+    texture.magFilter=T.LinearFilter;
+    texture.minFilter=T.LinearMipmapLinearFilter;
+    texture.generateMipmaps=true;
+    texture.needsUpdate=true;
+    return texture;
+  }
+  const skyMaterial = (patternMap) => new T.ShaderMaterial({
     side: T.BackSide, depthWrite: false, fog: false,
-    uniforms: { storm: { value: 0 }, coast: { value: 0 }, clock: { value: 0 }, flash: {value:0}, sun: { value: sunDirection } },
+    uniforms: { patternMap:{value:patternMap}, storm: { value: 0 }, coast: { value: 0 }, clock: { value: 0 }, flash: {value:0}, sun: { value: sunDirection } },
     vertexShader: `
       varying vec3 vDir;
       void main(){vDir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
@@ -29,7 +51,7 @@
       varying vec3 vDir;
       uniform float storm, coast, clock, flash;
       uniform vec3 sun;
-      ${shaderNoise}
+      uniform sampler2D patternMap;
       void main(){
         vec3 d=normalize(vDir);
         float h=clamp(d.y,0.,1.);
@@ -43,7 +65,9 @@
         rgb=mix(rgb,vec3(1.,.89,.57),smoothstep(.99835,.99885,a)*(1.-storm));
         vec2 p=d.xz/(max(d.y,.02)+.18);
         p=vec2(p.x*3.1,p.y*5.2)+vec2(clock*.013,6.);
-        float pattern=fbm(p+fbm(p*.67)*2.1);
+        vec2 uv=vec2(p.x*.095,p.y*.16);
+        float drift=texture2D(patternMap,uv*.47+vec2(.13,.21)).r;
+        float pattern=texture2D(patternMap,uv+vec2(.17,.13)*drift).r;
         float density=smoothstep(.43-storm*.15,.68-storm*.08,pattern)*smoothstep(.003,.12,d.y);
         vec3 warm=mix(vec3(.25,.153,.26),vec3(.83,.57,.45),smoothstep(.46,.69,pattern));
         warm=mix(warm,vec3(.54,.65,.64),coast);
@@ -56,8 +80,8 @@
       }
     `,
   });
-  const seaMaterial = () => new T.ShaderMaterial({
-    uniforms: { clock:{value:0}, storm:{value:0}, coast:{value:0}, haze:{value:colors.dusk.clone()} },
+  const seaMaterial = (patternMap) => new T.ShaderMaterial({
+    uniforms: { patternMap:{value:patternMap}, clock:{value:0}, storm:{value:0}, coast:{value:0}, haze:{value:colors.dusk.clone()} },
     vertexShader: `
       varying vec3 vPoint;
       void main(){vPoint=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(vPoint,1.);}
@@ -66,12 +90,12 @@
       varying vec3 vPoint;
       uniform float clock, storm, coast;
       uniform vec3 haze;
-      ${shaderNoise}
+      uniform sampler2D patternMap;
       void main(){
         vec2 p=vPoint.xz;
         float dist=length(vPoint-cameraPosition);
         vec2 n=vec2(p.x*.095+p.y*.055,p.y*.19);
-        float broad=fbm(n*.34+vec2(clock*.17,-clock*.073));
+        float broad=texture2D(patternMap,n*.05+vec2(clock*.026,-clock*.011)).r;
         float wave=sin(n.y*1.83 + broad*9. + clock*1.52)*.5+.5;
         float ripple=smoothstep(.52,.98,wave)*(.36+broad*.64);
         vec3 base=mix(vec3(.083,.174,.22),vec3(.075,.35,.37),coast);
@@ -156,7 +180,7 @@
         const a=rows[j][i], b=rows[j][i+1], c=rows[j+1][i], d=rows[j+1][i+1];
         const faces=(i+j)%2?[[a,c,d],[a,d,b]]:[[a,c,b],[b,c,d]];
         for (const face of faces) {
-          const tint=colorAt(i,j);
+          const tint=colorAt(i,j,face);
           for (const point of face) {
             positions.push(...point);
             shades.push(tint.r,tint.g,tint.b);
@@ -192,8 +216,13 @@
       });
       sections.push(row);
     }
-    return new T.Mesh(facetGrid(sections,(i,j)=>palette[(i+Math.floor(j/13))%palette.length]
-      .clone().multiplyScalar(.86+random()*.25)),geoMat);
+    const highStone=new T.Color('#8196a4');
+    const fjord=facetGrid(sections,(i,j,face)=>{
+      const height=(face[0][1]+face[1][1]+face[2][1])/3;
+      return palette[(i+Math.floor(j/13))%palette.length].clone()
+        .lerp(highStone,smooth(65,205,height)*.28).multiplyScalar(.86+random()*.25);
+    });
+    return new T.Mesh(fjord,geoMat);
   }
 
   function coastalRidge(x,z,rx,rz,top,seed) {
@@ -255,6 +284,12 @@
     const group=new T.Group();
     scene.add(group);
     const z=(runway.start+runway.end)/2, len=runway.end-runway.start;
+    const markings=new Map();
+    function mark(mat,w,h,d,x,y,z) {
+      const key=[mat.id,w,h,d].join('/');
+      if(!markings.has(key)) markings.set(key,{mat,w,h,d,points:[]});
+      markings.get(key).points.push([x,y,z]);
+    }
     const asphalt=material('#273441'), concrete=material('#657575'), white=material('#edf5da','#c9e9d1',.23);
     const green=material('#b5ffe1','#6fffc7',2.2), amber=material('#ffe0a2','#ffc26f',2.2), blue=material('#a4c6ff','#82aaff',2.4);
     group.add(islandFoundation(0,2965,114,405,6.35,999));
@@ -262,13 +297,19 @@
     box(group,concrete,112,1.5,50,-35,7.4,3138);
     for (const edge of [-1,1]) {
       box(group,white,.42,.045,len-5,edge*20.8,8.35,z);
-      for (let i=0;i<25;i++) box(group,i>21?amber:blue,1.05,.48,.92,edge*23,8.57,runway.start+8+i*19);
-      for (let i=0;i<5;i++) box(group,white,1.45,.05,12,edge*(4+i*2.7),8.36,runway.start+11);
-      for (let i=0;i<8;i++) box(group,green,1,.62,1,edge*(1.9+i*2.85),8.5,runway.start-1);
-      for (let i=0;i<6;i++) box(group,amber,.85,.85,.85,edge*(i>3?5:12),7.4-i*.38,runway.start-16-i*11);
+      for (let i=0;i<25;i++) mark(i>21?amber:blue,1.05,.48,.92,edge*23,8.57,runway.start+8+i*19);
+      for (let i=0;i<5;i++) mark(white,1.45,.05,12,edge*(4+i*2.7),8.36,runway.start+11);
+      for (let i=0;i<8;i++) mark(green,1,.62,1,edge*(1.9+i*2.85),8.5,runway.start-1);
+      for (let i=0;i<6;i++) mark(amber,.85,.85,.85,edge*(i>3?5:12),7.4-i*.38,runway.start-16-i*11);
     }
-    for(let i=0;i<24;i++) box(group,white,.66,.05,9,0,8.34,runway.start+32+i*18);
-    for(const x of [-10.5,10.5]) box(group,white,3.8,.05,25,x,8.35,runway.start+74);
+    for(let i=0;i<24;i++) mark(white,.66,.05,9,0,8.34,runway.start+32+i*18);
+    for(const x of [-10.5,10.5]) mark(white,3.8,.05,25,x,8.35,runway.start+74);
+    const placement=new T.Matrix4();
+    for(const {mat,w,h,d,points} of markings.values()) {
+      const row=new T.InstancedMesh(new T.BoxGeometry(w,h,d),mat,points.length);
+      points.forEach(([x,y,z],i)=>row.setMatrixAt(i,placement.makeTranslation(x,y,z)));
+      group.add(row);
+    }
     const deck=material('#ccd1b2'), roof=material('#9a483e'), glass=material('#263d4a','#7fe5e0',.18);
     roof.side=T.DoubleSide;
     function slopedRoof(x,w,zp) {
@@ -294,13 +335,14 @@
     box(group,amber,1,1,1,-51,35,3056);
     const treeGeo=spruceGeometry(), treeMat=new T.MeshStandardMaterial({vertexColors:true,roughness:.96,flatShading:true,side:T.DoubleSide});
     const rng=randomFrom(431);
+    const needles=['#bdd1b7','#91ac97','#a7b49b','#8cb2a5'].map(tint=>new T.Color(tint));
     const trees=new T.InstancedMesh(treeGeo,treeMat,95),dummy=new T.Object3D();
     for(let i=0;i<95;i++) {
       const h=7+rng()*12, x=(i%2===0?1:-1)*(29+rng()*55), zp=2818+rng()*320;
       dummy.position.set(x,7+h*.31,zp);
       dummy.scale.set(h*.61,h,h*.61);
       dummy.rotation.y=rng()*Math.PI*2;
-      trees.setColorAt(i,new T.Color().setRGB(.69+rng()*.28,.80+rng()*.18,.73+rng()*.24));
+      trees.setColorAt(i,needles[Math.floor(rng()*needles.length)]);
       dummy.updateMatrix();
       trees.setMatrixAt(i,dummy.matrix);
     }
@@ -346,7 +388,7 @@
 
   function buildWorld(canvas) {
     const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1,1.4));
+    const nativeRatio=Math.min(window.devicePixelRatio || 1,1.4);
     renderer.setClearColor(0x263957);
     renderer.toneMapping=T.ACESFilmicToneMapping;
     renderer.toneMappingExposure=1.28;
@@ -357,12 +399,14 @@
     const sun=new T.DirectionalLight('#ffc88e',2.55);
     sun.position.set(-140,85,-75);
     scene.add(sun,ambient);
-    const sky=new T.Mesh(new T.SphereGeometry(4600,26,18),skyMaterial());
-    sky.renderOrder=-10;
+    const patternMap=weatherTexture();
+    const sky=new T.Mesh(new T.SphereGeometry(4600,26,18),skyMaterial(patternMap));
+    sky.renderOrder=20;
     scene.add(sky);
-    const sea=new T.Mesh(new T.PlaneGeometry(10200,10500),seaMaterial());
+    const sea=new T.Mesh(new T.PlaneGeometry(10200,10500),seaMaterial(patternMap));
     sea.rotation.x=-Math.PI/2;
     sea.position.set(0,0,1400);
+    sea.renderOrder=10;
     scene.add(sea,canyon(-1),canyon(1),fjordWall(-1,1803),fjordWall(1,771));
     const offshore=[
       [-252,2530,64,78,59,991],[264,2530,88,133,109,731],
@@ -374,8 +418,8 @@
     const rings=gateObjects(scene);
     const bolt=lightning(scene);
     const plane=AerieAirframe.build(scene);
-    const look=new T.Vector3();
-    const weather=new T.Color();
+    const look=new T.Vector3(), lookTarget=new T.Vector3(), chaseTarget=new T.Vector3();
+    const weather=new T.Color(), seaHaze=new T.Color();
     const rand=randomFrom(216);
     const rainSeeds=Array.from({length:190},()=>[rand(),rand(),rand(),rand()]);
     const drops=new Float32Array(rainSeeds.length*6);
@@ -396,19 +440,50 @@
     scene.add(rain);
     const gold=new T.Color('#ffd374'), amber=new T.Color('#ff9d20'), distant=new T.Color('#65868d');
     const cycle=(value)=>value-Math.floor(value);
-    let width=0,height=0;
-    function draw(s, flash) {
-      const w=canvas.clientWidth,h=canvas.clientHeight;
-      if(w!==width||h!==height) {
+    const renderRatios=[1,.82,.68];
+    const rainCounts=[190,135,88];
+    let width=0,height=0,quality=0,averageMs=16.7,levelAge=0,fastMs=0,lastTime=-1;
+    function adapt(frameMs, flying) {
+      if(!flying||frameMs<0||frameMs>250) return false;
+      const duration=Math.min(100,frameMs);
+      averageMs+=(frameMs-averageMs)*(1-Math.exp(-duration/440));
+      levelAge+=duration;
+      fastMs=averageMs<18.4?fastMs+duration:0;
+      const limit=quality===0?24:32;
+      const previous=quality;
+      if(levelAge>720 && averageMs>limit && quality<renderRatios.length-1) quality++;
+      else if(fastMs>3200 && quality>0) quality--;
+      if(quality===previous) return false;
+      levelAge=0;
+      fastMs=0;
+      return true;
+    }
+    function draw(s, flash, frameMs, flying) {
+      const w=canvas.clientWidth,h=canvas.clientHeight,portrait=w/h<.85;
+      const scaleChanged=adapt(frameMs,flying);
+      const resized=w!==width||h!==height;
+      if(resized||scaleChanged) {
         width=w;height=h;
+        renderer.setPixelRatio(nativeRatio*renderRatios[quality]);
         renderer.setSize(w,h,false);
         cam.aspect=w/h;
-        cam.fov=w/h<.85?69:56;
+      }
+      const cameraSeconds=clamp(s.t-lastTime,0,.085);
+      const reset=lastTime<0||s.t<lastTime;
+      lastTime=s.t;
+      const response=reset?1:1-Math.exp(-8.5*cameraSeconds);
+      const aimResponse=reset?1:1-Math.exp(-6.3*cameraSeconds);
+      const coast=smooth(2185,2575,s.z), camDistance=portrait?41:31;
+      chaseTarget.set(-s.x+s.dx*.14,s.y+8.8,s.z-camDistance);
+      lookTarget.set(-s.x-s.dx*.39,s.y+4.4,s.z+104);
+      cam.position.lerp(chaseTarget,response);
+      look.lerp(lookTarget,aimResponse);
+      const desiredFov=(portrait?69:56)+clamp((s.speed-45)*.13,-1.7,1.7);
+      const fov=resized||reset?desiredFov:mix(cam.fov,desiredFov,aimResponse);
+      if(resized||Math.abs(cam.fov-fov)>.045) {
+        cam.fov=fov;
         cam.updateProjectionMatrix();
       }
-      const coast=smooth(2185,2575,s.z), camDistance=w/h<.85?41:31;
-      cam.position.set(-s.x+s.dx*.14,s.y+8.8,s.z-camDistance);
-      look.set(-s.x-s.dx*.39,s.y+4.4,s.z+104);
       cam.lookAt(look);
       sky.position.copy(cam.position);
       weather.copy(colors.dusk).lerp(colors.coast,coast).lerp(colors.storm,s.storm);
@@ -423,7 +498,7 @@
         mat.uniforms.coast.value=coast;
       }
       sky.material.uniforms.flash.value=flash;
-      sea.material.uniforms.haze.value.setRGB(...weather.clone().convertLinearToSRGB().toArray());
+      sea.material.uniforms.haze.value.copy(seaHaze.copy(weather).convertLinearToSRGB());
       rings.forEach(({group,lit,isStorm},i)=>{
         group.visible=i>=s.gate-1 && i<=s.gate+2;
         const active=i===s.gate;
@@ -438,7 +513,9 @@
       }
       rain.visible=s.storm>.06;
       if(rain.visible) {
-        for(let i=0;i<rainSeeds.length;i++) {
+        const population=rainCounts[quality];
+        rainGeo.setDrawRange(0,population*2);
+        for(let i=0;i<population;i++) {
           const [a,b,c,gleam]=rainSeeds[i], j=i*6;
           const depth=12+c*170;
           const gust=.54+s.wind*.041;
@@ -447,12 +524,17 @@
           const y=cam.position.y+(cycle(b-s.t*(.61+gleam*.29))-.5)*depth*1.64;
           const z=cam.position.z+depth;
           const length=(2.65+c*6.0+gleam*3.0)*(.8+s.storm*.2);
-          drops.set([x,y,z,x+length*gust,y+length,z+length*.31],j);
+          drops[j]=x;
+          drops[j+1]=y;
+          drops[j+2]=z;
+          drops[j+3]=x+length*gust;
+          drops[j+4]=y+length;
+          drops[j+5]=z+length*.31;
         }
-        rainfall.opacity=s.storm*.68;
+        rainfall.opacity=s.storm*[.68,.74,.80][quality];
         rainGeo.attributes.position.needsUpdate=true;
       }
-      plane.draw(s);
+      plane.draw(s,cameraSeconds,reset);
       renderer.render(scene,cam);
     }
     return {draw};

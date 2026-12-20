@@ -75,6 +75,49 @@
     return prop;
   }
 
+  function batchAirframe(group, animated) {
+    group.updateMatrixWorld(true);
+    const local=group.matrixWorld.clone().invert();
+    const batches=new Map();
+    function collect(parent) {
+      for (const part of parent.children) {
+        if(animated.has(part)) continue;
+        if(!part.isMesh) {
+          collect(part);
+          continue;
+        }
+        if(part.material.transparent||part.renderOrder!==0) continue;
+        if(!batches.has(part.material)) batches.set(part.material,[]);
+        batches.get(part.material).push(part);
+      }
+    }
+    collect(group);
+    const point=new T.Vector3(),normal=new T.Vector3(),transform=new T.Matrix4(),normalTransform=new T.Matrix3();
+    for(const [material,parts] of batches) {
+      if(parts.length<2) continue;
+      const positions=[],normals=[];
+      for(const part of parts) {
+        transform.multiplyMatrices(local,part.matrixWorld);
+        normalTransform.getNormalMatrix(transform);
+        const {index,attributes:{position,normal:direction}}=part.geometry;
+        const count=index?.count??position.count;
+        for(let i=0;i<count;i++) {
+          const vertex=index?index.getX(i):i;
+          point.fromBufferAttribute(position,vertex).applyMatrix4(transform);
+          normal.fromBufferAttribute(direction,vertex).applyNormalMatrix(normalTransform);
+          positions.push(point.x,point.y,point.z);
+          normals.push(normal.x,normal.y,normal.z);
+        }
+        part.removeFromParent();
+        part.geometry.dispose();
+      }
+      const geometry=new T.BufferGeometry();
+      geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+      geometry.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
+      mesh(group,geometry,material);
+    }
+  }
+
   function build(scene) {
     const root=new T.Group();
     root.rotation.order='YXZ';
@@ -111,10 +154,16 @@
       hub.rotation.z=Math.PI/2;
     }
     box(root,amber,.31,.22,.26,0,1.36,-1.77);
+    batchAirframe(root,new Set([...props,gear]));
+    batchAirframe(gear,new Set());
+    let shownRoll=0;
     return {
-      draw(s) {
+      draw(s,seconds,reset) {
         root.position.set(-s.x,s.y,s.z);
-        root.rotation.set(-s.pitch*.16,-s.heading*Math.PI/180,s.roll*.39);
+        const targetRoll=s.roll*.39;
+        const rollResponse=reset?1:1-Math.exp(-(Math.abs(s.roll)<.19?5.8:12)*seconds);
+        shownRoll+=(targetRoll-shownRoll)*rollResponse;
+        root.rotation.set(-s.pitch*.16,-s.heading*Math.PI/180,shownRoll);
         if(s.mode==='roll'||s.mode==='landed') root.rotation.x*=.18;
         gear.visible=s.z>2260;
         props.forEach((prop,i)=>{prop.rotation.z=(i%2===0?1:-1)*s.t*(22+35*s.power);});

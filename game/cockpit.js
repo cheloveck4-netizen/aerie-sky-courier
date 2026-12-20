@@ -2,13 +2,13 @@
   const {route,runway,clamp,newFlight,step,score}=AerieFlight;
   const byId=(id)=>document.getElementById(id);
   const el=Object.fromEntries(['flight','world','rose','course','callout','speed','altitude','fuel','tank',
-    'leg','weather','location','gates','radar','target','distance','instruction','trim','pause','sound',
+    'leg','weather','location','gates','radar','target','distance','instruction','trim','approach','pause','sound',
     'stick','thumb','overlay','eyebrow','title','briefing','report','launch','help','precipitation'].map(id=>[id,byId(id)]));
   const radar=el.radar.getContext('2d');
   const audio=AerieAudio.create();
   const keys=new Set(), touch={id:null,x:0,y:0}, pointer={active:false,x:0,y:0,brake:false,power:0};
   const cards=['Ember Canyon','Squall Passage','Saltwake Island'];
-  let world, flight=newFlight(), status='brief', muted=false, prev=performance.now(), accumulator=0, flash=0, nextThunder=0;
+  let world, flight=newFlight(), status='brief', muted=false, prev=performance.now(), accumulator=0, flash=0, nextThunder=0, hudAt=-Infinity;
 
   function modal(mode) {
     status=mode;
@@ -180,6 +180,19 @@
     return span;
   });
 
+  function approach(s,upcoming) {
+    const remaining=runway.start-s.z;
+    const visible=!upcoming&&s.mode==='air'&&remaining<410&&remaining>-78;
+    el.approach.hidden=!visible;
+    if(!visible) return;
+    const reference=Math.max(runway.elevation+3.2,runway.elevation+9.6+remaining*.079);
+    const tolerance=4+Math.max(0,remaining)*.011;
+    const error=s.y-reference;
+    const high=error>tolerance, low=error<-tolerance;
+    el.approach.textContent=high?'↓ HIGH ON GLIDE':low?'↑ LOW ON GLIDE':'◆ ON GLIDE';
+    el.approach.dataset.path=high||low?'correct':'on';
+  }
+
   function drawHUD(s) {
     const leg=s.z<1280?0:s.z<2225?1:2;
     const upcoming=route[s.gate];
@@ -208,6 +221,7 @@
     else if(upcoming) el.instruction.textContent=leg===1?'Counter the right crosswind · fly the gate centers':'Fly through the illuminated gates';
     else if(s.z<runway.start-30) el.instruction.textContent='Line up · reduce power and descend';
     else el.instruction.textContent=s.y>17?'Keep the runway centerline':'Level wings · ease back to flare';
+    approach(s,upcoming);
     el.trim.textContent=s.mode==='roll'?'WHEELS DOWN · BRAKE':('PWR '+Math.round(s.power*100)+'%'+(s.z>2260?' · GEAR DOWN':''));
     radarDraw(s);
     Object.assign(el.flight.dataset,{phase:status,leg:String(leg),gate:String(s.gate),mode:s.mode,
@@ -216,7 +230,8 @@
   }
 
   function frame(now) {
-    const elapsed=Math.min(.07,(now-prev)/1000);
+    const frameMs=now-prev;
+    const elapsed=Math.min(.07,frameMs/1000);
     prev=now;
     if(status==='flying') {
       accumulator+=elapsed;
@@ -236,8 +251,11 @@
     } else accumulator=0;
     audio.update(flight,status==='flying');
     el.precipitation.style.opacity=String(Math.min(.16,flash*.18));
-    world.draw(flight,flash);
-    drawHUD(flight);
+    world.draw(flight,flash,frameMs,status==='flying');
+    if(now-hudAt>=30 || status!==el.flight.dataset.phase) {
+      hudAt=now;
+      drawHUD(flight);
+    }
     requestAnimationFrame(frame);
   }
   try {
