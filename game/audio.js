@@ -1,6 +1,56 @@
 (() => {
+  async function renderScore(audio) {
+    const Offline=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+    if(!Offline) return null;
+    const rate=24000, bar=3.4, frames=Math.round(rate*bar*4), loop=frames/rate;
+    const studio=new Offline(2,frames*2,rate);
+    const wave=partials=>studio.createPeriodicWave(new Float32Array(partials.length),Float32Array.from(partials));
+    const pad=wave([0,1,.21,.08,.026,.008]);
+    const lead=wave([0,1,.31,.16,.057,.020,.008]);
+    const chords=[
+      [50,57,64,66],
+      [47,54,57,62],
+      [43,50,57,59],
+      [45,52,59,62],
+    ];
+    const motif=[
+      [.47,66,1.10],[1.82,69,.90],[2.67,64,1.28],
+      [4.23,66,1.12],[5.60,62,1.34],
+      [7.03,59,.92],[8.15,64,1.04],[9.33,67,1.13],
+      [10.80,66,.90],[11.68,64,1.45],[12.72,61,1.22],
+    ];
+    function voice(shape,note,at,length,level,attack,pan,body) {
+      const oscillator=studio.createOscillator(), envelope=studio.createGain();
+      const position=studio.createStereoPanner();
+      oscillator.setPeriodicWave(shape);
+      oscillator.frequency.value=440*Math.pow(2,(note-69)/12);
+      position.pan.value=pan;
+      envelope.gain.setValueAtTime(.0001,at);
+      envelope.gain.linearRampToValueAtTime(level,at+attack);
+      envelope.gain.exponentialRampToValueAtTime(level*body,at+attack+(length-attack)*.36);
+      envelope.gain.exponentialRampToValueAtTime(.0001,at+length);
+      oscillator.connect(envelope).connect(position).connect(studio.destination);
+      oscillator.start(at);
+      oscillator.stop(at+length);
+    }
+    for(const start of [0,loop]) {
+      chords.forEach((notes,i)=>notes.forEach((note,j)=>{
+        voice(pad,note,start+i*bar+j*.077,bar+.9,j===0?.025:.019,.79,[-.14,.28,-.35,.17][j],.74);
+      }));
+      motif.forEach(([at,note,length],i)=>{
+        voice(lead,note,start+at,length,.080,.067,.12*Math.sin(i*.62),.27);
+        voice(lead,note,start+at+.34,length*.80,.019,.081,-.37,.22);
+      });
+    }
+    const rendered=await studio.startRendering();
+    const buffer=audio.createBuffer(2,frames,rate);
+    for(let i=0;i<2;i++) buffer.copyToChannel(rendered.getChannelData(i).subarray(frames),i);
+    return buffer;
+  }
+
   function create() {
-    let ctx, output, engine, engineMix, lowEngine, windFilter, windMix, noise, muted=false;
+    let ctx, output, engine, engineMix, lowEngine, windFilter, windMix, noise, musicMix;
+    let muted=false, flying=false;
     function open() {
       if(ctx) { ctx.resume().catch(()=>{}); return; }
       const Audio=window.AudioContext||window.webkitAudioContext;
@@ -9,6 +59,17 @@
       output=ctx.createGain();
       output.gain.value=muted?0:.46;
       output.connect(ctx.destination);
+      musicMix=ctx.createGain();
+      musicMix.gain.value=0;
+      musicMix.connect(output);
+      renderScore(ctx).then(buffer=>{
+        if(!buffer) return;
+        const music=ctx.createBufferSource();
+        music.buffer=buffer;
+        music.loop=true;
+        music.connect(musicMix);
+        music.start();
+      }).catch(()=>{});
       const length=ctx.sampleRate*3;
       noise=ctx.createBuffer(1,length,ctx.sampleRate);
       const data=noise.getChannelData(0);
@@ -69,6 +130,10 @@
     function update(s,active) {
       if(!ctx) return;
       const now=ctx.currentTime,p=s.mode==='roll'? .14 : s.power;
+      if(flying!==active) {
+        flying=active;
+        musicMix.gain.setTargetAtTime(flying?.43:0,now,.28);
+      }
       engine.frequency.setTargetAtTime(38+p*48,now,.15);
       lowEngine.frequency.setTargetAtTime(22+p*25,now,.14);
       engineMix.gain.setTargetAtTime(active ? .085+p*.073 : 0,now,.13);
@@ -77,7 +142,9 @@
     }
     function mute(value) {
       muted=value;
-      if(ctx) output.gain.setTargetAtTime(value?0:.46,ctx.currentTime,.07);
+      if(!ctx) return;
+      if(!muted) ctx.resume().catch(()=>{});
+      output.gain.setTargetAtTime(muted?0:.46,ctx.currentTime,.07);
     }
     return {open,update,event,mute};
   }

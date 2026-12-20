@@ -1,7 +1,7 @@
 (() => {
   const {route,runway,clamp,newFlight,step,score}=AerieFlight;
   const byId=(id)=>document.getElementById(id);
-  const el=Object.fromEntries(['flight','world','rose','course','callout','speed','altitude','fuel','tank',
+  const el=Object.fromEntries(['flight','world','rose','course','touch-route','callout','speed','altitude','fuel','tank',
     'leg','weather','location','gates','radar','target','distance','instruction','trim','approach','pause','sound',
     'overlay','eyebrow','title','briefing','report','launch','help','precipitation'].map(id=>[id,byId(id)]));
   const radar=el.radar.getContext('2d');
@@ -227,6 +227,17 @@
     el.approach.dataset.path=high||low?'correct':'on';
   }
 
+  function directionCue(s,gate) {
+    const rolling=s.mode==='roll';
+    const z=gate?.z??(rolling?runway.end:runway.start);
+    const dx=(gate?.x??runway.x)-s.x, dz=Math.max(0,z-s.z);
+    const aimAhead=gate?Math.max(1,dz):Math.max(55,dz);
+    const offset=Math.atan2(dx,aimAhead)*180/Math.PI-s.heading;
+    const arrow=offset<-7?'←':offset>7?'→':'↑';
+    const label=gate?'GATE 0'+(s.gate+1):rolling?'RUNWAY END':'RWY 36';
+    el['touch-route'].textContent=arrow+' '+label+' · '+Math.round(Math.hypot(dx,dz))+' M';
+  }
+
   function drawHUD(s) {
     const leg=s.z<1280?0:s.z<2225?1:2;
     const upcoming=route[s.gate];
@@ -257,7 +268,8 @@
     else el.instruction.textContent=s.y>17?'Keep the runway centerline':'Level wings · ease back to flare';
     approach(s,upcoming);
     el.trim.textContent=s.mode==='roll'?'WHEELS DOWN · BRAKE':('PWR '+Math.round(s.power*100)+'%'+(s.z>2260?' · GEAR DOWN':''));
-    radarDraw(s);
+    if(coarse.matches) directionCue(s,upcoming);
+    else radarDraw(s);
     Object.assign(el.flight.dataset,{phase:status,leg:String(leg),gate:String(s.gate),mode:s.mode,
       x:s.x.toFixed(2),y:s.y.toFixed(2),z:s.z.toFixed(2),vx:s.dx.toFixed(2),vy:s.dy.toFixed(2),
       wind:s.wind.toFixed(2),power:s.power.toFixed(3)});
