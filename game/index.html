@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111c24">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="aerie.css">
+<title>AERIE — Sky Courier V3</title>
+<script defer src="vendor/three.min.js"></script>
+<script defer src="flight.js"></script>
+<script defer src="scenery.js"></script>
+<script defer src="airframe.js"></script>
+<script defer src="audio.js"></script>
+<script defer src="cockpit.js"></script>
+</head>
+<body>
+<main id="flight" aria-label="AERIE Sky Courier">
+<canvas id="world" aria-label="Chase view. Move your pointer to steer."></canvas>
+<div class="vignette"></div>
+<div id="precipitation" aria-hidden="true"></div>
+<header class="brand"><span class="insignia" aria-hidden="true">◈</span><div><b>AERIE</b><span>SKY COURIER</span></div></header>
+<section class="heading" aria-label="Compass">
+  <div class="compass"><div id="rose"></div><span class="needle"></span><strong id="course">000°</strong></div>
+  <div id="callout" role="status"></div>
+</section>
+<nav class="actions" aria-label="Flight controls">
+  <button id="sound" type="button" aria-pressed="false" aria-label="Mute audio">♫</button>
+  <button id="pause" type="button" aria-label="Pause">Ⅱ</button>
+</nav>
+<section class="instruments" aria-label="Flight instruments">
+  <div><small>IAS <i>KT</i></small><strong id="speed">094</strong></div>
+  <div><small>ALT <i>FT</i></small><strong id="altitude">203</strong></div>
+  <div class="fuel"><small>FUEL <i id="fuel">100%</i></small><meter id="tank" min="0" max="1" value="1" aria-label="Fuel remaining"></meter></div>
+</section>
+<section class="navigation" aria-label="Route and radar">
+  <div class="sector"><small id="leg">LEG 01 / 03</small><span id="weather">VFR</span></div>
+  <h2 id="location">Ember Canyon</h2>
+  <div id="gates" aria-label="Route progress"></div>
+  <canvas id="radar" width="216" height="128" aria-label="Route radar"></canvas>
+  <div class="nav-caption"><span id="target">GATE 01</span><b id="distance">300 M</b></div>
+</section>
+<div class="objective"><div id="instruction">Fly through the illuminated gates</div><small id="trim">PWR 65%</small></div>
+<div class="touch" aria-label="Touch controls">
+  <div id="stick" role="group" aria-label="Drag to steer"><span id="thumb"></span></div>
+  <div class="touch-keys"><button type="button" data-key="Space">BRAKE</button><button type="button" data-key="KeyQ" aria-label="Reduce throttle">−</button><button type="button" data-key="KeyE" aria-label="Increase throttle">+</button></div>
+</div>
+<footer class="shortcuts"><span><kbd>WASD</kbd> / MOUSE&nbsp; STEER</span><span><kbd>Q</kbd> <kbd>E</kbd>&nbsp; THROTTLE</span><span><kbd>SPACE</kbd>&nbsp; BRAKE</span></footer>
+<section id="overlay" class="overlay">
+  <div class="brief">
+    <small id="eyebrow">AERIE AIR SERVICE · FLIGHT 07</small>
+    <h1 id="title">Sky Courier</h1>
+    <p id="briefing">Carry the mail through Ember Canyon and a coastal squall. Put it down on Saltwake Island before the fuel runs out.</p>
+    <div id="report"></div>
+    <button id="launch" type="button">Begin flight <span>↗</span></button>
+    <p class="controls" id="help">WASD / arrows or mouse to steer · Q/E for power · Space to brake · Touch stick and buttons on mobile</p>
+  </div>
+</section>
+</main>
+</body>
+</html>

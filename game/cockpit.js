@@ -1,0 +1,254 @@
+(() => {
+  const {route,runway,clamp,newFlight,step,score}=AerieFlight;
+  const byId=(id)=>document.getElementById(id);
+  const el=Object.fromEntries(['flight','world','rose','course','callout','speed','altitude','fuel','tank',
+    'leg','weather','location','gates','radar','target','distance','instruction','trim','pause','sound',
+    'stick','thumb','overlay','eyebrow','title','briefing','report','launch','help','precipitation'].map(id=>[id,byId(id)]));
+  const radar=el.radar.getContext('2d');
+  const audio=AerieAudio.create();
+  const keys=new Set(), touch={id:null,x:0,y:0}, pointer={active:false,x:0,y:0,brake:false,power:0};
+  const cards=['Ember Canyon','Squall Passage','Saltwake Island'];
+  let world, flight=newFlight(), status='brief', muted=false, prev=performance.now(), accumulator=0, flash=0, nextThunder=0;
+
+  function modal(mode) {
+    status=mode;
+    el.overlay.hidden=mode==='flying';
+    if(mode==='flying') {
+      el.launch.blur();
+      return;
+    }
+    const result=score(flight);
+    const messages={
+      brief:['AERIE AIR SERVICE · FLIGHT 07','Sky Courier','Carry the mail through Ember Canyon and a coastal squall. Put it down on Saltwake Island before the fuel runs out.','Begin flight'],
+      pause:['FLIGHT PAUSED','Hold position','The flight will continue from this position.','Resume flight'],
+      failed:['SORTIE INTERRUPTED','Mail undelivered',flight.fault,'Retry flight'],
+      landed:['MAIL DELIVERED · SALTWAKE',result.rank+' RATING','Aircraft stopped. Dispatch has received the mail.','Fly again'],
+    };
+    const [label,title,description,button]=messages[mode];
+    el.eyebrow.textContent=label;
+    el.title.textContent=title;
+    el.briefing.textContent=description;
+    el.launch.firstChild.textContent=button+' ';
+    el.help.hidden=mode==='landed'||mode==='failed';
+    el.report.textContent=mode==='landed' ?
+      result.total+' / 100 POINTS\n'+result.cleared+'/7 GATES · '+result.clean+' CLEAN\n'+
+      flight.touchdown.sink.toFixed(1)+' M/S TOUCHDOWN · '+Math.round(flight.fuel*100)+'% FUEL' :
+      mode==='failed'?result.cleared+'/7 GATES · '+result.clean+' CLEAN':'';
+  }
+
+  function begin() {
+    if(!world) return;
+    if(status!=='pause') {
+      flight=newFlight();
+      flash=0;
+      nextThunder=0;
+    }
+    audio.open();
+    modal('flying');
+  }
+  function togglePause() {
+    if(status==='pause') begin();
+    else if(status==='flying') {
+      keys.clear();
+      pointer.active=false;pointer.brake=false;
+      touch.id=null;touch.x=0;touch.y=0;
+      el.thumb.style.transform='';
+      modal('pause');
+    }
+  }
+  el.launch.addEventListener('click',begin);
+  el.pause.addEventListener('click',togglePause);
+  el.sound.addEventListener('click',()=>{
+    muted=!muted;
+    audio.mute(muted);
+    el.sound.setAttribute('aria-pressed',String(muted));
+    el.sound.setAttribute('aria-label',muted?'Unmute audio':'Mute audio');
+    el.sound.textContent=muted?'×':'♫';
+  });
+  const controlKeys=new Set(['KeyW','KeyS','KeyA','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyQ','KeyE','Space']);
+  window.addEventListener('keydown',e=>{
+    if(e.code==='Escape'&&!e.repeat) { togglePause(); return; }
+    if(status!=='flying'||!controlKeys.has(e.code)) return;
+    e.preventDefault();
+    keys.add(e.code);
+  });
+  window.addEventListener('keyup',e=>keys.delete(e.code));
+  window.addEventListener('blur',()=>{keys.clear();pointer.brake=false;pointer.active=false;});
+
+  function steeringAxis(value) {
+    const magnitude=Math.max(0,Math.abs(value)-.047)/.953;
+    return Math.sign(value)*Math.min(1,magnitude);
+  }
+  el.world.addEventListener('pointermove',e=>{
+    if(e.pointerType!=='mouse'||status!=='flying') return;
+    pointer.active=true;
+    pointer.x=steeringAxis((e.clientX-window.innerWidth/2)/Math.min(window.innerWidth*.29,280));
+    pointer.y=steeringAxis((window.innerHeight/2-e.clientY)/Math.min(window.innerHeight*.32,180));
+  });
+  el.world.addEventListener('pointerleave',()=>{pointer.active=false;pointer.brake=false;});
+  el.world.addEventListener('contextmenu',e=>e.preventDefault());
+  el.world.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button===2) pointer.brake=true;});
+  window.addEventListener('pointerup',e=>{if(e.button===2) pointer.brake=false;});
+  el.world.addEventListener('wheel',e=>{
+    if(status!=='flying') return;
+    e.preventDefault();
+    pointer.power=clamp(pointer.power-Math.sign(e.deltaY)*.045,-.18,.18);
+  },{passive:false});
+
+  function stick(e) {
+    const box=el.stick.getBoundingClientRect(),r=box.width*.36;
+    const dx=e.clientX-box.left-box.width/2, dy=e.clientY-box.top-box.height/2;
+    const len=Math.max(r,Math.hypot(dx,dy));
+    touch.x=dx/len;touch.y=-dy/len;
+    el.thumb.style.transform='translate('+touch.x*r+'px,'+(-touch.y*r)+'px)';
+  }
+  el.stick.addEventListener('pointerdown',e=>{
+    if(touch.id!==null||status!=='flying') return;
+    touch.id=e.pointerId;
+    el.stick.setPointerCapture(e.pointerId);
+    stick(e);
+  });
+  el.stick.addEventListener('pointermove',e=>{if(touch.id===e.pointerId) stick(e);});
+  const clearStick=e=>{
+    if(touch.id!==e.pointerId) return;
+    touch.id=null;touch.x=0;touch.y=0;
+    el.thumb.style.transform='';
+  };
+  ['pointerup','pointercancel','lostpointercapture'].forEach(name=>el.stick.addEventListener(name,clearStick));
+  document.querySelectorAll('[data-key]').forEach(button=>{
+    button.addEventListener('pointerdown',e=>{
+      if(status!=='flying') return;
+      e.preventDefault();button.setPointerCapture(e.pointerId);keys.add(button.dataset.key);
+    });
+    for(const name of ['pointerup','pointercancel','lostpointercapture']) button.addEventListener(name,()=>keys.delete(button.dataset.key));
+  });
+
+  function input() {
+    const signed=(positive,negative)=>Number(positive)-Number(negative);
+    const bank=signed(keys.has('KeyD')||keys.has('ArrowRight'),keys.has('KeyA')||keys.has('ArrowLeft'));
+    const pitch=signed(keys.has('KeyW')||keys.has('ArrowUp'),keys.has('KeyS')||keys.has('ArrowDown'));
+    const mouse=pointer.active;
+    if(pointer.power) {
+      flight.power=clamp(flight.power+pointer.power,0,1);
+      pointer.power=0;
+    }
+    return {
+      bank:bank||(touch.id!==null?touch.x:mouse?pointer.x:0),
+      pitch:pitch||(touch.id!==null?touch.y:mouse?pointer.y:0),
+      power:signed(keys.has('KeyE'),keys.has('KeyQ')),
+      brake:keys.has('Space')||pointer.brake,
+    };
+  }
+  function radarDraw(s) {
+    const w=el.radar.width,h=el.radar.height,cx=w/2,cy=h-17;
+    radar.clearRect(0,0,w,h);
+    radar.fillStyle='#061820';radar.fillRect(0,0,w,h);
+    radar.strokeStyle='#7edacf38';
+    radar.lineWidth=1;
+    for(const r of [25,49,74,99]){
+      radar.beginPath();radar.arc(cx,cy,r,Math.PI,0);radar.stroke();
+    }
+    radar.beginPath();radar.moveTo(cx,0);radar.lineTo(cx,h);radar.stroke();
+    radar.beginPath();radar.moveTo(0,cy);radar.lineTo(w,cy);radar.stroke();
+    const points=route.slice(s.gate).map(g=>({...g})).concat([{x:0,z:runway.start},{x:0,z:runway.end}]);
+    radar.setLineDash([5,4]);radar.strokeStyle='#7ce8c98c';
+    radar.beginPath();radar.moveTo(cx,cy);
+    const plotted=[];
+    for(const point of points){
+      if(point.z<s.z-30) continue;
+      const x=clamp(cx+(point.x-s.x)*.59,6,w-6),y=cy-clamp((point.z-s.z)*.106,0,cy-8);
+      radar.lineTo(x,y);plotted.push([x,y]);
+      if(y<=8) break;
+    }
+    radar.stroke();radar.setLineDash([]);
+    for(let i=0;i<plotted.length;i++){
+      const [x,y]=plotted[i];
+      radar.beginPath();radar.arc(x,y,i===0?4.7:3.1,0,Math.PI*2);
+      radar.fillStyle=i===0?'#ffd18d':'#65eac9';radar.fill();
+    }
+    radar.fillStyle='#fff5dd';
+    radar.beginPath();radar.moveTo(cx,cy-6);radar.lineTo(cx-4.5,cy+4);radar.lineTo(cx+4.5,cy+4);radar.fill();
+  }
+  const ticks=Array.from({length:17},()=>{
+    const span=document.createElement('span');
+    el.rose.append(span);
+    return span;
+  });
+  const gateBars=route.map(()=>{
+    const span=document.createElement('span');
+    el.gates.append(span);
+    return span;
+  });
+
+  function drawHUD(s) {
+    const leg=s.z<1280?0:s.z<2225?1:2;
+    const upcoming=route[s.gate];
+    const heading=(Math.round(s.heading)+360)%360;
+    const compassWidth=el.rose.parentElement.clientWidth;
+    const spacing=compassWidth/8;
+    const base=Math.floor(s.heading/10);
+    for(let i=0;i<ticks.length;i++){
+      const raw=(base+i-8)*10,n=(raw+360)%360;
+      ticks[i].style.left=((raw-s.heading)/10*spacing)+'px';
+      ticks[i].textContent=n%90===0?['N','E','S','W'][n/90]:String(n).padStart(3,'0');
+    }
+    el.course.textContent=String(heading).padStart(3,'0')+'°';
+    el.callout.textContent=s.t<s.noticeUntil?s.notice:'';
+    el.speed.textContent=String(Math.round(s.speed*1.94384)).padStart(3,'0');
+    el.altitude.textContent=String(Math.round(s.y*3.28084)).padStart(3,'0');
+    el.fuel.textContent=Math.round(s.fuel*100)+'%';
+    el.tank.value=s.fuel;
+    el.leg.textContent='LEG 0'+(leg+1)+' / 03';
+    el.location.textContent=cards[leg];
+    el.weather.textContent=leg===1?'WIND '+Math.round(s.wind*1.944)+' KT →':leg===2?'RWY 36':'VFR';
+    el.target.textContent=upcoming?'GATE 0'+(s.gate+1):s.mode==='roll'?'ROLL OUT':'RUNWAY 36';
+    el.distance.textContent=Math.max(0,Math.round((s.mode==='roll'?runway.end:upcoming?.z??runway.start)-s.z))+' M';
+    gateBars.forEach((bar,i)=>{bar.className=i===s.gate?'next':i<s.gate?(s.results[i]?'hit':'miss'):'';});
+    if(s.mode==='roll') el.instruction.textContent='Hold brake · keep the centerline';
+    else if(upcoming) el.instruction.textContent=leg===1?'Counter the right crosswind · fly the gate centers':'Fly through the illuminated gates';
+    else if(s.z<runway.start-30) el.instruction.textContent='Line up · reduce power and descend';
+    else el.instruction.textContent=s.y>17?'Keep the runway centerline':'Level wings · ease back to flare';
+    el.trim.textContent=s.mode==='roll'?'WHEELS DOWN · BRAKE':('PWR '+Math.round(s.power*100)+'%'+(s.z>2260?' · GEAR DOWN':''));
+    radarDraw(s);
+    Object.assign(el.flight.dataset,{phase:status,leg:String(leg),gate:String(s.gate),mode:s.mode,
+      x:s.x.toFixed(2),y:s.y.toFixed(2),z:s.z.toFixed(2),vx:s.dx.toFixed(2),vy:s.dy.toFixed(2),
+      wind:s.wind.toFixed(2),power:s.power.toFixed(3)});
+  }
+
+  function frame(now) {
+    const elapsed=Math.min(.07,(now-prev)/1000);
+    prev=now;
+    if(status==='flying') {
+      accumulator+=elapsed;
+      const controls=input();
+      while(accumulator>=1/120 && status==='flying'){
+        accumulator-=1/120;
+        const event=step(flight,controls,1/120);
+        audio.event(event);
+        if(flight.storm>.72 && flight.t>=nextThunder) {
+          flash=.83;
+          nextThunder=flight.t+3.9+Math.sin(flight.t*1.9);
+          audio.event('thunder');
+        }
+        flash=Math.max(0,flash-2.25/120);
+        if(event==='landed'||event==='fail') modal(event==='landed'?'landed':'failed');
+      }
+    } else accumulator=0;
+    audio.update(flight,status==='flying');
+    el.precipitation.style.opacity=String(Math.min(.16,flash*.18));
+    world.draw(flight,flash);
+    drawHUD(flight);
+    requestAnimationFrame(frame);
+  }
+  try {
+    world=AerieScenery.buildWorld(el.world);
+    modal('brief');
+    requestAnimationFrame(frame);
+  } catch(error) {
+    el.title.textContent='WebGL unavailable';
+    el.briefing.textContent='Open AERIE in Chrome with graphics acceleration enabled.';
+    el.launch.disabled=true;
+    el.help.hidden=true;
+    console.error(error);
+  }
+})();
