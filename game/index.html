@@ -27,7 +27,7 @@
 </section>
 <nav class="actions" aria-label="Flight controls">
   <button id="sound" type="button" aria-pressed="false" aria-label="Mute audio">♫</button>
-  <button id="pause" type="button" aria-label="Pause">Ⅱ</button>
+  <button id="pause" type="button" aria-label="Pause flight" aria-pressed="false">Ⅱ</button>
 </nav>
 <section class="instruments" aria-label="Flight instruments">
   <div><small>IAS <i>KT</i></small><strong id="speed">094</strong></div>
@@ -58,6 +58,13 @@
     <div id="report"></div>
     <button id="launch" type="button">Begin flight <span>↗</span></button>
     <p class="controls" id="help">WASD / arrows or mouse to steer · Q/E for power · Space to brake · On touchscreens, drag anywhere on the scene to steer</p>
+  </div>
+</section>
+<section id="pause-panel" class="pause-layer" aria-labelledby="paused-title" hidden>
+  <div class="pause-card" role="dialog" aria-labelledby="paused-title">
+    <h2 id="paused-title">Paused</h2>
+    <button id="resume-flight" type="button">Resume flight</button>
+    <button id="exit-flight" type="button">Exit flight</button>
   </div>
 </section>
 </main>

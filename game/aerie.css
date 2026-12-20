@@ -69,6 +69,23 @@ kbd { font:inherit; border:1px solid var(--line); padding:2px 4px; background:#1
 .touch button:first-child { padding:0 9px; color:var(--gold); }
 .overlay { position:absolute; inset:0; overflow:auto; display:flex; align-items:center; padding:var(--edge); background:linear-gradient(90deg,#0d1925ec 0%,#142533b7 40%,transparent 84%); }
 .overlay[hidden] { display:none }
+.pause-layer {
+  position:absolute; inset:0; display:grid; place-items:center;
+  padding:12px; background:#0b152d35; pointer-events:none;
+}
+.pause-layer[hidden] { display:none }
+.pause-card {
+  width:min(246px,100%); padding:16px; display:grid; gap:7px; text-align:center;
+  background:var(--panel); border:1px solid var(--line); border-top:2px solid var(--ice);
+  pointer-events:auto;
+}
+.pause-card h2 {
+  margin:0 0 5px; font:800 16px var(--mono); letter-spacing:.14em; text-transform:uppercase;
+}
+.pause-card #resume-flight { background:var(--gold); color:var(--ink) }
+.pause-card #resume-flight:focus-visible { outline:2px solid var(--ice); outline-offset:2px }
+.pause-card #exit-flight { background:transparent; color:var(--soft); border-color:transparent; font-size:11px }
+.pause-card #exit-flight:hover,.pause-card #exit-flight:focus-visible { color:var(--ice); border-color:var(--ice) }
 .brief { max-width:540px; padding:clamp(12px,5vw,58px); margin-block:auto; }
 .brief small { color:var(--gold); font:700 11px var(--mono); letter-spacing:.16em }
 .brief h1 { margin:12px 0; font-size:clamp(38px,8vw,101px); line-height:.9; font-weight:880; letter-spacing:-.08em; }
@@ -115,16 +132,16 @@ kbd { font:inherit; border:1px solid var(--line); padding:2px 4px; background:#1
   #flight { height:100dvh; --touch-bottom:max(12px,env(safe-area-inset-bottom)); }
   .touch { bottom:var(--touch-bottom) }
   .brand,.instruments,.navigation,.objective,#touch-route { pointer-events:none }
-  #flight[data-phase="flying"] .navigation { display:none }
-  #flight[data-phase="flying"] #touch-route {
+  #flight:is([data-phase="flying"],[data-phase="pause"]) .navigation { display:none }
+  #flight:is([data-phase="flying"],[data-phase="pause"]) #touch-route {
     display:block; padding:2px 3px; margin-top:4px;
     color:var(--gold); background:#142631d9; border-radius:2px;
     font:700 10px/14px var(--mono); white-space:nowrap; letter-spacing:.045em;
   }
-  #flight[data-phase="flying"] #callout { margin-top:4px }
+  #flight:is([data-phase="flying"],[data-phase="pause"]) #callout { margin-top:4px }
   .touch button { min-width:44px; min-height:44px }
-  #flight[data-phase="flying"] #instruction,
-  #flight[data-phase="flying"] #trim { display:none }
+  #flight:is([data-phase="flying"],[data-phase="pause"]) #instruction,
+  #flight:is([data-phase="flying"],[data-phase="pause"]) #trim { display:none }
   #flight[data-mode="roll"] .touch-keys [data-key="Space"] {
     color:var(--ink); background:var(--gold); border-color:var(--gold);
   }
@@ -134,24 +151,24 @@ kbd { font:inherit; border:1px solid var(--line); padding:2px 4px; background:#1
   #leg { white-space:nowrap }
 }
 @media (pointer:coarse) and (orientation:portrait) {
-  #flight[data-phase="flying"] {
+  #flight:is([data-phase="flying"],[data-phase="pause"]) {
     --hud-top:max(var(--edge),env(safe-area-inset-top));
   }
-  #flight[data-phase="flying"] :is(.heading,.actions,.brand) { top:var(--hud-top) }
-  #flight[data-phase="flying"] .brand b { font-size:clamp(18px,5vw,25px) }
-  #flight[data-phase="flying"] .brand div span { display:none }
-  #flight[data-phase="flying"] .compass { height:42px }
-  #flight[data-phase="flying"] #callout { margin-top:5px }
-  #flight[data-phase="flying"] .instruments {
+  #flight:is([data-phase="flying"],[data-phase="pause"]) :is(.heading,.actions,.brand) { top:var(--hud-top) }
+  #flight:is([data-phase="flying"],[data-phase="pause"]) .brand b { font-size:clamp(18px,5vw,25px) }
+  #flight:is([data-phase="flying"],[data-phase="pause"]) .brand div span { display:none }
+  #flight:is([data-phase="flying"],[data-phase="pause"]) .compass { height:42px }
+  #flight:is([data-phase="flying"],[data-phase="pause"]) #callout { margin-top:5px }
+  #flight:is([data-phase="flying"],[data-phase="pause"]) .instruments {
     left:50%; top:calc(var(--hud-top) + 96px); bottom:auto;
     width:min(270px,calc(100% - 2*var(--edge)));
     transform:translateX(-50%); grid-template-columns:repeat(3,minmax(0,1fr));
     gap:10px; padding:5px 8px; border-left:0; border-top:1px solid var(--line);
     background:#13232cb5; box-shadow:none;
   }
-  #flight[data-phase="flying"] .instruments small { font-size:9px; gap:4px }
-  #flight[data-phase="flying"] .instruments strong { font-size:17px }
-  #flight[data-phase="flying"] .instruments meter { height:8px }
-  #flight[data-phase="flying"] .objective { bottom:calc(var(--touch-bottom) + 52px); width:auto }
-  #flight[data-phase="flying"] #approach { margin:0; white-space:nowrap; font-size:9px }
+  #flight:is([data-phase="flying"],[data-phase="pause"]) .instruments small { font-size:9px; gap:4px }
+  #flight:is([data-phase="flying"],[data-phase="pause"]) .instruments strong { font-size:17px }
+  #flight:is([data-phase="flying"],[data-phase="pause"]) .instruments meter { height:8px }
+  #flight:is([data-phase="flying"],[data-phase="pause"]) .objective { bottom:calc(var(--touch-bottom) + 52px); width:auto }
+  #flight:is([data-phase="flying"],[data-phase="pause"]) #approach { margin:0; white-space:nowrap; font-size:9px }
 }

@@ -51,11 +51,15 @@
   function create() {
     let ctx, output, engine, engineMix, lowEngine, windFilter, windMix, noise, musicMix;
     let muted=false, flying=false;
+    function resumeAudio() {
+      if(ctx && ctx.state!=='running') ctx.resume().catch(()=>{});
+    }
     function open() {
-      if(ctx) { ctx.resume().catch(()=>{}); return; }
+      if(ctx) { resumeAudio(); return; }
       const Audio=window.AudioContext||window.webkitAudioContext;
       if(!Audio) return;
       ctx=new Audio();
+      resumeAudio();
       output=ctx.createGain();
       output.gain.value=muted?0:.46;
       output.connect(ctx.destination);
@@ -87,7 +91,6 @@
       windMix=ctx.createGain();windMix.gain.value=0;
       air.connect(windFilter).connect(windMix).connect(output);
       air.start();
-      ctx.resume().catch(()=>{});
     }
     function tone(hz,when,seconds,volume,type='sine') {
       if(!ctx) return;
@@ -143,7 +146,7 @@
     function mute(value) {
       muted=value;
       if(!ctx) return;
-      if(!muted) ctx.resume().catch(()=>{});
+      if(!muted) resumeAudio();
       output.gain.setTargetAtTime(muted?0:.46,ctx.currentTime,.07);
     }
     return {open,update,event,mute};

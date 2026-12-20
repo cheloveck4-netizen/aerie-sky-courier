@@ -3,7 +3,7 @@
   const byId=(id)=>document.getElementById(id);
   const el=Object.fromEntries(['flight','world','rose','course','touch-route','callout','speed','altitude','fuel','tank',
     'leg','weather','location','gates','radar','target','distance','instruction','trim','approach','pause','sound',
-    'overlay','eyebrow','title','briefing','report','launch','help','precipitation'].map(id=>[id,byId(id)]));
+    'overlay','pause-panel','resume-flight','exit-flight','eyebrow','title','briefing','report','launch','help','precipitation'].map(id=>[id,byId(id)]));
   const radar=el.radar.getContext('2d');
   const audio=AerieAudio.create();
   const keys=new Set(), touchButtons=new Map(), coarse=matchMedia('(pointer:coarse)');
@@ -16,7 +16,16 @@
   function modal(mode) {
     status=mode;
     el.flight.dataset.phase=mode;
-    el.overlay.hidden=mode==='flying';
+    const paused=mode==='pause';
+    el.overlay.hidden=mode==='flying'||paused;
+    el['pause-panel'].hidden=!paused;
+    el.pause.setAttribute('aria-pressed',String(paused));
+    el.pause.setAttribute('aria-label',paused?'Resume flight':'Pause flight');
+    el.pause.textContent=paused?'▶':'Ⅱ';
+    if(paused) {
+      el['resume-flight'].focus({preventScroll:true});
+      return;
+    }
     if(mode==='flying') {
       el.launch.blur();
       return;
@@ -24,7 +33,6 @@
     const result=score(flight);
     const messages={
       brief:['AERIE AIR SERVICE · FLIGHT 07','Sky Courier','Carry the mail through Ember Canyon and a coastal squall. Put it down on Saltwake Island before the fuel runs out.','Begin flight'],
-      pause:['FLIGHT PAUSED','Hold position','The flight will continue from this position.','Resume flight'],
       failed:['SORTIE INTERRUPTED','Mail undelivered',flight.fault,'Retry flight'],
       landed:['MAIL DELIVERED · SALTWAKE',result.rank+' RATING','Aircraft stopped. Dispatch has received the mail.','Fly again'],
     };
@@ -40,25 +48,47 @@
       mode==='failed'?result.cleared+'/7 GATES · '+result.clean+' CLEAN':'';
   }
 
+  function resetFlight() {
+    flight=newFlight();
+    accumulator=0;
+    flash=0;
+    nextThunder=0;
+  }
   function begin() {
-    if(!world) return;
-    if(status!=='pause') {
-      flight=newFlight();
-      flash=0;
-      nextThunder=0;
-    }
+    if(!world||status==='flying'||status==='pause') return;
     audio.open();
+    resetFlight();
+    prev=performance.now();
+    modal('flying');
+  }
+  function resumeFlight() {
+    if(status!=='pause') return;
+    audio.open();
+    prev=performance.now();
     modal('flying');
   }
   function togglePause() {
-    if(status==='pause') begin();
+    if(status==='pause') resumeFlight();
     else if(status==='flying') {
       releaseControls();
       modal('pause');
     }
   }
+  function exitFlight() {
+    if(status!=='pause') return;
+    resetFlight();
+    modal('brief');
+  }
+  el.flight.addEventListener('pointerup',e=>{
+    if(!e.isTrusted||!world) return;
+    const starting=e.pointerType==='touch'&&el.launch.contains(e.target)&&!el.overlay.hidden;
+    const resuming=status==='pause'&&(el['resume-flight'].contains(e.target)||el.pause.contains(e.target));
+    if(starting||resuming||status==='flying') audio.open();
+  },true);
   el.launch.addEventListener('pointerdown',e=>{touchSteering=e.pointerType==='touch';});
   el.launch.addEventListener('click',begin);
+  el['resume-flight'].addEventListener('click',resumeFlight);
+  el['exit-flight'].addEventListener('click',exitFlight);
   el.pause.addEventListener('click',togglePause);
   el.sound.addEventListener('click',()=>{
     muted=!muted;
@@ -72,6 +102,7 @@
     if(e.code==='Escape'&&!e.repeat) { togglePause(); return; }
     if(status!=='flying'||!controlKeys.has(e.code)) return;
     e.preventDefault();
+    if(e.isTrusted) audio.open();
     touchSteering=false;
     keys.add(e.code);
   });
@@ -294,7 +325,7 @@
         flash=Math.max(0,flash-2.25/120);
         if(event==='landed'||event==='fail') modal(event==='landed'?'landed':'failed');
       }
-    } else accumulator=0;
+    }
     audio.update(flight,status==='flying');
     el.precipitation.style.opacity=String(Math.min(.16,flash*.18));
     world.draw(flight,flash,frameMs,status==='flying',touchSteering??coarse.matches);
