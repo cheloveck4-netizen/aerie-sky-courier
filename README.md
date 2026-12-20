@@ -8,7 +8,7 @@ Open `game/index.html` in Chrome, or run `node serve.ts` with Node.js 22.18+ and
 
 | Action | Keyboard | Mouse | Touch |
 | --- | --- | --- | --- |
-| Pitch and bank | WASD or arrows | Move away from the screen center | Drag the stick |
+| Pitch and bank | WASD or arrows | Move away from the screen center | Drag on the open scene |
 | Throttle | Q down, E up | Scroll down or up | Hold − or + |
 | Brake | Hold Space | Hold the right button | Hold Brake |
 | Pause | Esc | Pause button | Pause button |

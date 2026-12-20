@@ -62,9 +62,7 @@ meter::-webkit-meter-optimum-value { background:var(--gold) }
 .objective #approach[data-path="correct"] { color:var(--gold) }
 .shortcuts { position:absolute; bottom:var(--edge); left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:18px; white-space:nowrap; color:#e7f2ef; font-size:9px }
 kbd { font:inherit; border:1px solid var(--line); padding:2px 4px; background:#122430cb; border-radius:2px; }
-.touch { display:none; position:absolute; bottom:max(10px,env(safe-area-inset-bottom)); left:var(--edge); right:var(--edge); justify-content:space-between; align-items:flex-end; pointer-events:none; }
-#stick { width:82px; height:82px; border-radius:50%; border:1px solid #d5faff61; background:#152731b7; display:grid; place-items:center; pointer-events:auto; touch-action:none }
-#thumb { width:35px; height:35px; border-radius:50%; background:#96e0d686; border:1px solid #c0f8e6; pointer-events:none }
+.touch { display:none; position:absolute; bottom:max(10px,env(safe-area-inset-bottom)); left:var(--edge); right:var(--edge); justify-content:flex-end; align-items:flex-end; pointer-events:none; }
 .touch-keys { display:flex; gap:6px; }
 .touch button { min-width:39px; pointer-events:auto }
 .touch button:first-child { padding:0 9px; color:var(--gold); }
@@ -108,7 +106,6 @@ kbd { font:inherit; border:1px solid var(--line); padding:2px 4px; background:#1
   .brief p { margin:7px 0 }
 }
 @media (pointer:coarse) and (max-height:500px) {
-  #stick { width:65px; height:65px }
   .instruments,.navigation { bottom:86px }
   .objective { bottom:20px; width:47% }
 }
@@ -116,12 +113,17 @@ kbd { font:inherit; border:1px solid var(--line); padding:2px 4px; background:#1
 @media (pointer:coarse) {
   #flight { height:100dvh; --touch-bottom:max(12px,env(safe-area-inset-bottom)); }
   .touch { bottom:var(--touch-bottom) }
+  .brand,.instruments,.navigation,.objective { pointer-events:none }
   .touch button { min-width:44px; min-height:44px }
   #flight[data-phase="flying"] #instruction,
   #flight[data-phase="flying"] #trim { display:none }
   #flight[data-mode="roll"] .touch-keys [data-key="Space"] {
     color:var(--ink); background:var(--gold); border-color:var(--gold);
   }
+}
+@media (pointer:coarse) and (orientation:landscape) {
+  .sector { display:grid; justify-content:start; gap:2px }
+  #leg { white-space:nowrap }
 }
 @media (pointer:coarse) and (orientation:portrait) {
   #flight[data-phase="flying"] {

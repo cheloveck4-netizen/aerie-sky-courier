@@ -3,7 +3,7 @@
   const byId=(id)=>document.getElementById(id);
   const el=Object.fromEntries(['flight','world','rose','course','callout','speed','altitude','fuel','tank',
     'leg','weather','location','gates','radar','target','distance','instruction','trim','approach','pause','sound',
-    'stick','thumb','overlay','eyebrow','title','briefing','report','launch','help','precipitation'].map(id=>[id,byId(id)]));
+    'overlay','eyebrow','title','briefing','report','launch','help','precipitation'].map(id=>[id,byId(id)]));
   const radar=el.radar.getContext('2d');
   const audio=AerieAudio.create();
   const keys=new Set(), touchButtons=new Map(), coarse=matchMedia('(pointer:coarse)');
@@ -99,19 +99,17 @@
     pointer.power=clamp(pointer.power-Math.sign(e.deltaY)*.045,-.18,.18);
   },{passive:false});
 
-  function setStick(e) {
+  function steerTouch(e) {
     const dx=e.clientX-touch.startX,dy=e.clientY-touch.startY;
     const distance=Math.hypot(dx,dy),radius=touch.radius;
     const gain=distance<=2?0:Math.min(1,(distance-2)/(radius-2))/distance;
     touch.x=dx*gain;
     touch.y=-dy*gain;
-    el.thumb.style.transform='translate('+touch.x*radius+'px,'+(-touch.y*radius)+'px)';
   }
-  function neutralStick() {
+  function neutralTouch() {
     touch.id=null;
     touch.x=0;
     touch.y=0;
-    el.thumb.style.transform='';
   }
   function releaseControls() {
     keys.clear();
@@ -120,26 +118,26 @@
     pointer.brake=false;
     pointer.power=0;
     const id=touch.id;
-    neutralStick();
-    if(id!==null&&el.stick.hasPointerCapture(id)) el.stick.releasePointerCapture(id);
+    neutralTouch();
+    if(id!==null&&el.world.hasPointerCapture(id)) el.world.releasePointerCapture(id);
   }
-  el.stick.addEventListener('pointerdown',e=>{
-    if(touch.id!==null||status!=='flying') return;
+  el.world.addEventListener('pointerdown',e=>{
+    if(e.pointerType!=='touch'||touch.id!==null||status!=='flying') return;
     e.preventDefault();
     touchSteering=true;
     pointer.active=false;
     touch.id=e.pointerId;
     touch.startX=e.clientX;
     touch.startY=e.clientY;
-    touch.radius=el.stick.clientWidth*.36;
-    el.stick.setPointerCapture(e.pointerId);
-    setStick(e);
+    touch.radius=window.innerHeight<=500?22.68:28.8;
+    el.world.setPointerCapture(e.pointerId);
+    steerTouch(e);
   });
-  el.stick.addEventListener('pointermove',e=>{if(touch.id===e.pointerId) setStick(e);});
-  function clearStick(e) {
-    if(touch.id===e.pointerId) neutralStick();
+  el.world.addEventListener('pointermove',e=>{if(touch.id===e.pointerId) steerTouch(e);});
+  function endTouch(e) {
+    if(touch.id===e.pointerId) neutralTouch();
   }
-  ['pointerup','pointercancel','lostpointercapture'].forEach(name=>el.stick.addEventListener(name,clearStick));
+  ['pointerup','pointercancel','lostpointercapture'].forEach(name=>el.world.addEventListener(name,endTouch));
   document.querySelectorAll('[data-key]').forEach(button=>{
     button.addEventListener('pointerdown',e=>{
       if(status!=='flying') return;
