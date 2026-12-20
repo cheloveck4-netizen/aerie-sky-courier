@@ -1,10 +1,12 @@
 (() => {
   const { clamp, mix, smooth, walls, route, runway } = AerieFlight;
   const T = THREE;
-  const sunDirection = new T.Vector3(-.25, .085, .965).normalize();
+  const sunDirection = new T.Vector3(-.075,.145,.987).normalize();
+  const coastSun = new T.Vector3(-.25,.085,.965).normalize();
   const colors = {
-    dusk: new T.Color('#c88873'), storm: new T.Color('#59788d'), coast: new T.Color('#a1bcb3'),
+    dusk: new T.Color('#80849e'), storm: new T.Color('#607e95'), coast: new T.Color('#a1bcb3'),
     sun: new T.Color('#ffd49c'), lightning: new T.Color('#c9e8ff'),
+    warmFill:new T.Color('#ffe3c3'), duskFill:new T.Color('#b7caff'),
   };
   function weatherTexture() {
     const size=128, random=randomFrom(91331);
@@ -42,7 +44,7 @@
   }
   const skyMaterial = (patternMap) => new T.ShaderMaterial({
     side: T.BackSide, depthWrite: false, fog: false,
-    uniforms: { patternMap:{value:patternMap}, storm: { value: 0 }, coast: { value: 0 }, clock: { value: 0 }, flash: {value:0}, sun: { value: sunDirection } },
+    uniforms: { patternMap:{value:patternMap}, storm: { value: 0 }, coast: { value: 0 }, clock: { value: 0 }, flash: {value:0}, sun: { value: sunDirection.clone() } },
     vertexShader: `
       varying vec3 vDir;
       void main(){vDir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
@@ -55,24 +57,28 @@
       void main(){
         vec3 d=normalize(vDir);
         float h=clamp(d.y,0.,1.);
-        vec3 low=mix(vec3(.96,.53,.35),vec3(.76,.79,.63),coast);
-        vec3 high=mix(vec3(.13,.185,.34),vec3(.17,.43,.48),coast);
+        vec3 low=mix(vec3(.38,.41,.49),vec3(.76,.79,.63),coast);
+        vec3 high=mix(vec3(.10,.14,.25),vec3(.17,.43,.48),coast);
         low=mix(low,vec3(.27,.40,.48),storm);
         high=mix(high,vec3(.04,.081,.13),storm);
         vec3 rgb=mix(low,high,pow(h,.51));
         float a=max(dot(d,sun),0.);
-        rgb+=vec3(.48,.25,.07)*pow(a,35.)*(1.-storm)*(.66+coast*.28);
-        rgb=mix(rgb,vec3(1.,.89,.57),smoothstep(.99835,.99885,a)*(1.-storm));
+        float sunset=pow(a,mix(52.,35.,coast))*(1.-storm);
+        rgb+=vec3(.64,.29,.085)*sunset*(.68+.26*coast);
+        float solarDisk=smoothstep(.99917,.99955,a)*(1.-storm);
         vec2 p=d.xz/(max(d.y,.02)+.18);
         p=vec2(p.x*3.1,p.y*5.2)+vec2(clock*.013,6.);
         vec2 uv=vec2(p.x*.095,p.y*.16);
         float drift=texture2D(patternMap,uv*.47+vec2(.13,.21)).r;
         float pattern=texture2D(patternMap,uv+vec2(.17,.13)*drift).r;
         float density=smoothstep(.43-storm*.15,.68-storm*.08,pattern)*smoothstep(.003,.12,d.y);
-        vec3 warm=mix(vec3(.25,.153,.26),vec3(.83,.57,.45),smoothstep(.46,.69,pattern));
+        vec3 warm=mix(vec3(.14,.155,.235),vec3(.43,.438,.51),smoothstep(.46,.69,pattern));
+        warm+=vec3(.48,.24,.085)*sunset*smoothstep(.45,.69,pattern);
         warm=mix(warm,vec3(.54,.65,.64),coast);
         vec3 rain=mix(vec3(.048,.075,.12),vec3(.28,.39,.45),smoothstep(.41,.70,pattern));
         rgb=mix(rgb,mix(warm,rain,storm),density*mix(.68,.94,storm));
+        float cloudCover=smoothstep(.53,.71,pattern)*density;
+        rgb=mix(rgb,vec3(1.,.85,.56),solarDisk*(1.-cloudCover*.85));
         vec3 lightningDir=normalize(vec3(-.26,.27,1.));
         float scatter=pow(max(0.,dot(d,lightningDir)),7.);
         rgb+=vec3(.49,.69,1.)*flash*(.035+.16*scatter);
@@ -98,12 +104,12 @@
         float broad=texture2D(patternMap,n*.05+vec2(clock*.026,-clock*.011)).r;
         float wave=sin(n.y*1.83 + broad*9. + clock*1.52)*.5+.5;
         float ripple=smoothstep(.52,.98,wave)*(.36+broad*.64);
-        vec3 base=mix(vec3(.083,.174,.22),vec3(.075,.35,.37),coast);
+        vec3 base=mix(vec3(.063,.139,.19),vec3(.075,.35,.37),coast);
         base=mix(base,vec3(.044,.127,.175),storm);
         vec3 shine=mix(vec3(.75,.35,.189),vec3(.52,.76,.62),coast);
         shine=mix(shine,vec3(.34,.50,.61),storm);
         float reflection=exp(-abs(p.x+88.+.145*(p.y-cameraPosition.z))/(46.+dist*.074));
-        base+=shine*ripple*(.09+.59*reflection)*(1.-.6*storm);
+        base+=shine*ripple*(.085+mix(.44,.59,coast)*reflection)*(1.-.6*storm);
         base+=vec3(.064,.12,.125)*smoothstep(.65,.86,broad);
         float fog=1.-exp(-dist*dist*(.00000065+storm*.000001));
         gl_FragColor=vec4(mix(base,haze,fog),1.);
@@ -490,10 +496,14 @@
       sky.position.copy(cam.position);
       weather.copy(colors.dusk).lerp(colors.coast,coast).lerp(colors.storm,s.storm);
       scene.fog.color.copy(weather);
-      scene.fog.density=.00092+s.storm*.00108;
+      const twilight=(1-coast)*(1-s.storm);
+      scene.fog.density=.00092+s.storm*.00108+twilight*.00012;
+      sky.material.uniforms.sun.value.copy(sunDirection).lerp(coastSun,coast).normalize();
+      sun.position.set(-140+116*twilight,85-38*twilight,-75+320*twilight);
+      ambient.color.copy(colors.warmFill).lerp(colors.duskFill,twilight);
       sun.color.copy(colors.sun).lerp(colors.lightning,s.storm*.77);
-      sun.intensity=2.3-s.storm*1.62+flash*.84;
-      ambient.intensity=1.9-s.storm*.81+flash*.45;
+      sun.intensity=2.3-s.storm*1.62+twilight*.47+flash*.84;
+      ambient.intensity=1.9-s.storm*.81-twilight*.62+flash*.45;
       for (const mat of [sky.material,sea.material]) {
         mat.uniforms.clock.value=s.t;
         mat.uniforms.storm.value=s.storm;
