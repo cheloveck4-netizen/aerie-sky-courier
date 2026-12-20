@@ -1,6 +1,6 @@
-![make.fun](https://make.fun)
-![Rank](https://make.fun)
-![Reward](https://make.fun)
+![make.fun](https://make.fun/badge/best-flight-game-20261219-1200.svg)
+![Rank](https://make.fun/badge/best-flight-game-20261219-1200/cheloveck4-netizen/aerie-sky-courier/rank.svg)
+![Reward](https://make.fun/badge/best-flight-game-20261219-1200/cheloveck4-netizen/aerie-sky-courier/reward.svg)
 # AERIE · Sky Courier V3
 
 An offline flight game for [Make the best flight game](https://make.fun/bounty/best-flight-game-20261219-1200). Carry a mail load through four gates in Ember Canyon, cross three more in the squall, then land and brake on Saltwake Island.
