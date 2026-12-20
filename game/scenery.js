@@ -458,7 +458,7 @@
       fastMs=0;
       return true;
     }
-    function draw(s, flash, frameMs, flying) {
+    function draw(s, flash, frameMs, flying, touchView) {
       const w=canvas.clientWidth,h=canvas.clientHeight,portrait=w/h<.85;
       const scaleChanged=adapt(frameMs,flying);
       const resized=w!==width||h!==height;
@@ -471,15 +471,17 @@
       const cameraSeconds=clamp(s.t-lastTime,0,.085);
       const reset=lastTime<0||s.t<lastTime;
       lastTime=s.t;
-      const response=reset?1:1-Math.exp(-8.5*cameraSeconds);
-      const aimResponse=reset?1:1-Math.exp(-6.3*cameraSeconds);
+      const immediate=reset||touchView;
+      const response=immediate?1:1-Math.exp(-8.5*cameraSeconds);
+      const aimResponse=immediate?1:1-Math.exp(-6.3*cameraSeconds);
       const coast=smooth(2185,2575,s.z), camDistance=portrait?41:31;
       chaseTarget.set(-s.x+s.dx*.14,s.y+8.8,s.z-camDistance);
       lookTarget.set(-s.x-s.dx*.39,s.y+4.4,s.z+104);
       cam.position.lerp(chaseTarget,response);
       look.lerp(lookTarget,aimResponse);
-      const desiredFov=(portrait?69:56)+clamp((s.speed-45)*.13,-1.7,1.7);
-      const fov=resized||reset?desiredFov:mix(cam.fov,desiredFov,aimResponse);
+      const baseFov=portrait?69:56;
+      const desiredFov=baseFov+(touchView?0:clamp((s.speed-45)*.13,-1.7,1.7));
+      const fov=resized||immediate?desiredFov:mix(cam.fov,desiredFov,aimResponse);
       if(resized||Math.abs(cam.fov-fov)>.045) {
         cam.fov=fov;
         cam.updateProjectionMatrix();
@@ -534,7 +536,7 @@
         rainfall.opacity=s.storm*[.68,.74,.80][quality];
         rainGeo.attributes.position.needsUpdate=true;
       }
-      plane.draw(s,cameraSeconds,reset);
+      plane.draw(s,cameraSeconds,immediate);
       renderer.render(scene,cam);
     }
     return {draw};

@@ -112,3 +112,43 @@ kbd { font:inherit; border:1px solid var(--line); padding:2px 4px; background:#1
   .instruments,.navigation { bottom:86px }
   .objective { bottom:20px; width:47% }
 }
+
+@media (pointer:coarse) {
+  #flight { height:100dvh; --touch-bottom:max(12px,env(safe-area-inset-bottom)); }
+  .touch { bottom:var(--touch-bottom) }
+  .touch button { min-width:44px; min-height:44px }
+  #flight[data-phase="flying"] #instruction,
+  #flight[data-phase="flying"] #trim { display:none }
+  #flight[data-mode="roll"] .touch-keys [data-key="Space"] {
+    color:var(--ink); background:var(--gold); border-color:var(--gold);
+  }
+}
+@media (pointer:coarse) and (orientation:portrait) {
+  #flight[data-phase="flying"] {
+    --hud-top:max(var(--edge),env(safe-area-inset-top));
+  }
+  #flight[data-phase="flying"] :is(.heading,.actions,.brand) { top:var(--hud-top) }
+  #flight[data-phase="flying"] .brand b { font-size:clamp(18px,5vw,25px) }
+  #flight[data-phase="flying"] .brand div span { display:none }
+  #flight[data-phase="flying"] .compass { height:42px }
+  #flight[data-phase="flying"] #callout { margin-top:5px }
+  #flight[data-phase="flying"] .instruments {
+    left:50%; top:calc(var(--hud-top) + 71px); bottom:auto;
+    width:min(270px,calc(100% - 2*var(--edge)));
+    transform:translateX(-50%); grid-template-columns:repeat(3,minmax(0,1fr));
+    gap:10px; padding:5px 8px; border-left:0; border-top:1px solid var(--line);
+    background:#13232cb5; box-shadow:none;
+  }
+  #flight[data-phase="flying"] .instruments small { font-size:9px; gap:4px }
+  #flight[data-phase="flying"] .instruments strong { font-size:17px }
+  #flight[data-phase="flying"] .instruments meter { height:8px }
+  #flight[data-phase="flying"] .navigation {
+    bottom:calc(var(--touch-bottom) + 55px); width:clamp(72px,22vw,94px);
+    padding:4px; background:#13232cb5; box-shadow:none;
+  }
+  #flight[data-phase="flying"] .navigation :is(.sector,h2,.nav-caption) { display:none }
+  #flight[data-phase="flying"] #radar { margin:3px 0 0 }
+  #flight[data-phase="flying"] #gates { gap:2px }
+  #flight[data-phase="flying"] .objective { bottom:calc(var(--touch-bottom) + 52px); width:auto }
+  #flight[data-phase="flying"] #approach { margin:0; white-space:nowrap; font-size:9px }
+}

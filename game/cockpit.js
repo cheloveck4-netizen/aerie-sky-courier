@@ -6,12 +6,16 @@
     'stick','thumb','overlay','eyebrow','title','briefing','report','launch','help','precipitation'].map(id=>[id,byId(id)]));
   const radar=el.radar.getContext('2d');
   const audio=AerieAudio.create();
-  const keys=new Set(), touch={id:null,x:0,y:0}, pointer={active:false,x:0,y:0,brake:false,power:0};
+  const keys=new Set(), touchButtons=new Map(), coarse=matchMedia('(pointer:coarse)');
+  const touch={id:null,startX:0,startY:0,radius:1,x:0,y:0};
+  const pointer={active:false,x:0,y:0,brake:false,power:0};
+  let touchSteering=null;
   const cards=['Ember Canyon','Squall Passage','Saltwake Island'];
   let world, flight=newFlight(), status='brief', muted=false, prev=performance.now(), accumulator=0, flash=0, nextThunder=0, hudAt=-Infinity;
 
   function modal(mode) {
     status=mode;
+    el.flight.dataset.phase=mode;
     el.overlay.hidden=mode==='flying';
     if(mode==='flying') {
       el.launch.blur();
@@ -49,13 +53,11 @@
   function togglePause() {
     if(status==='pause') begin();
     else if(status==='flying') {
-      keys.clear();
-      pointer.active=false;pointer.brake=false;
-      touch.id=null;touch.x=0;touch.y=0;
-      el.thumb.style.transform='';
+      releaseControls();
       modal('pause');
     }
   }
+  el.launch.addEventListener('pointerdown',e=>{touchSteering=e.pointerType==='touch';});
   el.launch.addEventListener('click',begin);
   el.pause.addEventListener('click',togglePause);
   el.sound.addEventListener('click',()=>{
@@ -70,10 +72,11 @@
     if(e.code==='Escape'&&!e.repeat) { togglePause(); return; }
     if(status!=='flying'||!controlKeys.has(e.code)) return;
     e.preventDefault();
+    touchSteering=false;
     keys.add(e.code);
   });
   window.addEventListener('keyup',e=>keys.delete(e.code));
-  window.addEventListener('blur',()=>{keys.clear();pointer.brake=false;pointer.active=false;});
+  window.addEventListener('blur',releaseControls);
 
   function steeringAxis(value) {
     const magnitude=Math.max(0,Math.abs(value)-.047)/.953;
@@ -81,6 +84,7 @@
   }
   el.world.addEventListener('pointermove',e=>{
     if(e.pointerType!=='mouse'||status!=='flying') return;
+    touchSteering=false;
     pointer.active=true;
     pointer.x=steeringAxis((e.clientX-window.innerWidth/2)/Math.min(window.innerWidth*.29,280));
     pointer.y=steeringAxis((window.innerHeight/2-e.clientY)/Math.min(window.innerHeight*.32,180));
@@ -95,34 +99,66 @@
     pointer.power=clamp(pointer.power-Math.sign(e.deltaY)*.045,-.18,.18);
   },{passive:false});
 
-  function stick(e) {
-    const box=el.stick.getBoundingClientRect(),r=box.width*.36;
-    const dx=e.clientX-box.left-box.width/2, dy=e.clientY-box.top-box.height/2;
-    const len=Math.max(r,Math.hypot(dx,dy));
-    touch.x=dx/len;touch.y=-dy/len;
-    el.thumb.style.transform='translate('+touch.x*r+'px,'+(-touch.y*r)+'px)';
+  function setStick(e) {
+    const dx=e.clientX-touch.startX,dy=e.clientY-touch.startY;
+    const distance=Math.hypot(dx,dy),radius=touch.radius;
+    const gain=distance<=2?0:Math.min(1,(distance-2)/(radius-2))/distance;
+    touch.x=dx*gain;
+    touch.y=-dy*gain;
+    el.thumb.style.transform='translate('+touch.x*radius+'px,'+(-touch.y*radius)+'px)';
+  }
+  function neutralStick() {
+    touch.id=null;
+    touch.x=0;
+    touch.y=0;
+    el.thumb.style.transform='';
+  }
+  function releaseControls() {
+    keys.clear();
+    touchButtons.clear();
+    pointer.active=false;
+    pointer.brake=false;
+    pointer.power=0;
+    const id=touch.id;
+    neutralStick();
+    if(id!==null&&el.stick.hasPointerCapture(id)) el.stick.releasePointerCapture(id);
   }
   el.stick.addEventListener('pointerdown',e=>{
     if(touch.id!==null||status!=='flying') return;
+    e.preventDefault();
+    touchSteering=true;
+    pointer.active=false;
     touch.id=e.pointerId;
+    touch.startX=e.clientX;
+    touch.startY=e.clientY;
+    touch.radius=el.stick.clientWidth*.36;
     el.stick.setPointerCapture(e.pointerId);
-    stick(e);
+    setStick(e);
   });
-  el.stick.addEventListener('pointermove',e=>{if(touch.id===e.pointerId) stick(e);});
-  const clearStick=e=>{
-    if(touch.id!==e.pointerId) return;
-    touch.id=null;touch.x=0;touch.y=0;
-    el.thumb.style.transform='';
-  };
+  el.stick.addEventListener('pointermove',e=>{if(touch.id===e.pointerId) setStick(e);});
+  function clearStick(e) {
+    if(touch.id===e.pointerId) neutralStick();
+  }
   ['pointerup','pointercancel','lostpointercapture'].forEach(name=>el.stick.addEventListener(name,clearStick));
   document.querySelectorAll('[data-key]').forEach(button=>{
     button.addEventListener('pointerdown',e=>{
       if(status!=='flying') return;
-      e.preventDefault();button.setPointerCapture(e.pointerId);keys.add(button.dataset.key);
+      e.preventDefault();
+      touchSteering=true;
+      pointer.active=false;
+      button.setPointerCapture(e.pointerId);
+      touchButtons.set(e.pointerId,button.dataset.key);
     });
-    for(const name of ['pointerup','pointercancel','lostpointercapture']) button.addEventListener(name,()=>keys.delete(button.dataset.key));
+    for(const name of ['pointerup','pointercancel','lostpointercapture']) {
+      button.addEventListener(name,e=>touchButtons.delete(e.pointerId));
+    }
   });
 
+  function down(code) {
+    if(keys.has(code)) return true;
+    for(const held of touchButtons.values()) if(held===code) return true;
+    return false;
+  }
   function input() {
     const signed=(positive,negative)=>Number(positive)-Number(negative);
     const bank=signed(keys.has('KeyD')||keys.has('ArrowRight'),keys.has('KeyA')||keys.has('ArrowLeft'));
@@ -135,8 +171,8 @@
     return {
       bank:bank||(touch.id!==null?touch.x:mouse?pointer.x:0),
       pitch:pitch||(touch.id!==null?touch.y:mouse?pointer.y:0),
-      power:signed(keys.has('KeyE'),keys.has('KeyQ')),
-      brake:keys.has('Space')||pointer.brake,
+      power:signed(down('KeyE'),down('KeyQ')),
+      brake:down('Space')||pointer.brake,
     };
   }
   function radarDraw(s) {
@@ -251,7 +287,7 @@
     } else accumulator=0;
     audio.update(flight,status==='flying');
     el.precipitation.style.opacity=String(Math.min(.16,flash*.18));
-    world.draw(flight,flash,frameMs,status==='flying');
+    world.draw(flight,flash,frameMs,status==='flying',touchSteering??coarse.matches);
     if(now-hudAt>=30 || status!==el.flight.dataset.phase) {
       hudAt=now;
       drawHUD(flight);
