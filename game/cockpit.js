@@ -185,7 +185,7 @@
     const upcoming=route[s.gate];
     const heading=(Math.round(s.heading)+360)%360;
     const compassWidth=el.rose.parentElement.clientWidth;
-    const spacing=compassWidth/8;
+    const spacing=Math.max(23,compassWidth/8);
     const base=Math.floor(s.heading/10);
     for(let i=0;i<ticks.length;i++){
       const raw=(base+i-8)*10,n=(raw+360)%360;

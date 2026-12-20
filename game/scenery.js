@@ -160,7 +160,7 @@
     const z=(runway.start+runway.end)/2, len=runway.end-runway.start;
     const asphalt=material('#273441'), concrete=material('#657575'), white=material('#edf5da','#c9e9d1',.23);
     const green=material('#b5ffe1','#6fffc7',2.2), amber=material('#ffe0a2','#ffc26f',2.2), blue=material('#a4c6ff','#82aaff',2.4);
-    group.add(rockIsland(0,2965,114,405,7.4,999,true));
+    group.add(rockIsland(0,2965,114,405,6.35,999,true));
     box(group,asphalt,runway.width,.55,len,0,runway.elevation,z);
     box(group,concrete,112,1.5,50,-35,7.4,3138);
     for (const edge of [-1,1]) {
@@ -277,7 +277,7 @@
         cam.fov=w/h<.85?69:56;
         cam.updateProjectionMatrix();
       }
-      const coast=smooth(2185,2575,s.z), camDistance=w/h<.85?36:31;
+      const coast=smooth(2185,2575,s.z), camDistance=w/h<.85?41:31;
       cam.position.set(-s.x+s.dx*.14,s.y+8.8,s.z-camDistance);
       look.set(-s.x-s.dx*.39,s.y+4.4,s.z+104);
       cam.lookAt(look);
